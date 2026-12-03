@@ -2,7 +2,7 @@
 
 IBM Bob Bridge gives the Bob agent programmatic access to the editor, the integrated terminals, and the rest of the VS Code API.
 
-Bob can call only its built-in tools and tools provided by MCP servers. It cannot call `vscode.*` APIs that belong to another extension. IBM Bob Bridge closes that gap with two components:
+IBM Bob Bridge exposes the VS Code API to Bob as MCP tools. It has two components:
 
 ```
 Bob agent ──MCP (stdio)──▶ dist/bridge.js ──HTTP, 127.0.0.1, bearer token──▶ extension (vscode API)
@@ -14,58 +14,82 @@ Bob agent ──MCP (stdio)──▶ dist/bridge.js ──HTTP, 127.0.0.1, beare
 ## Requirements
 
 - IBM Bob IDE, or any editor based on VS Code 1.93 or later
-- Node.js, available on the `PATH`, to run the MCP server
 
-The Bob Shell command-line client is not required.
+The MCP server runs on the runtime that ships with Bob.
 
 ## Install
 
-1. Install the extension. In the Extensions view, click **More actions > Install from VSIX**, and then select the file. Alternatively, use the `bobide` launcher, which is the editor command. The `bob` command is the Bob Shell client and cannot install extensions.
+Install the extension. The extension configures everything else when it starts.
 
-   ```bash
-   bobide --install-extension bob-bridge-0.1.0.vsix
-   ```
+**In the editor:** open the Extensions view, click **More actions > Install from VSIX**, and select `ibm-bob-bridge-0.1.1.vsix`.
 
-   On macOS, if `bobide` is not on your `PATH`, run it from the application bundle:
+**From a terminal:** run the `bobide` command.
 
-   ```bash
-   "/Applications/IBM Bob.app/Contents/Resources/app/bin/bobide" --install-extension bob-bridge-0.1.0.vsix
-   ```
-
-2. Reload the window. A notification asks whether to register IBM Bob Bridge with Bob.
-
-3. Click **Register**, and then click **Reload Window**.
-
-Registration adds a `bob-bridge` entry to `~/.bob/settings/mcp.json`. It does not change any other server in that file. After you update the extension, the same notification offers to update the registration path.
-
-You can also run **IBM Bob Bridge: Register with Bob** from the Command Palette at any time.
-
-### Configure manually
-
-To configure a project-level `.bob/mcp.json` instead, run **IBM Bob Bridge: Copy MCP Server Config**, and then paste the copied configuration into the file. The default configuration pre-approves read-only tools only. Bob still asks for confirmation before it runs a tool that changes state.
-
-### Build from source
+macOS and Linux:
 
 ```bash
-npm install
-npm run package
+bobide --install-extension ibm-bob-bridge-0.1.1.vsix
 ```
 
-The `package` script runs the type check, builds both bundles, and creates `bob-bridge-<version>.vsix`.
+On macOS, if `bobide` is not on your `PATH`, run it from the application bundle:
+
+```bash
+"/Applications/IBM Bob.app/Contents/Resources/app/bin/bobide" --install-extension ibm-bob-bridge-0.1.1.vsix
+```
+
+Windows (PowerShell, from the folder that contains the `.vsix` file):
+
+```powershell
+bobide --install-extension .\ibm-bob-bridge-0.1.1.vsix
+```
+
+If `bobide` is not recognized on Windows, install from the Extensions view, or add the `bin` folder of your IBM Bob installation to the `PATH`.
+
+### What happens on first start
+
+When the extension starts, it sets up Bob automatically:
+
+1. It adds an `ibm-bob-bridge` entry to `~/.bob/settings/mcp.json`. Every other server in that file stays as it is. The entry points to the runtime that ships with Bob and to the installed extension folder, so each user gets an entry that matches their own machine.
+2. It creates the `/bridge` and `/ibm-bob-bridge` slash commands in `~/.bob/commands/`.
+3. It shows a notification when setup finishes.
+
+Bob reloads `mcp.json` when the file changes. Open a new chat, and the tools are available. The extension repeats this check on every start, so the entry stays correct after an extension update or a Bob update.
+
+On Windows, `~` is your user profile folder:
+
+| File | Location |
+| --- | --- |
+| MCP server entry | `%USERPROFILE%\.bob\settings\mcp.json` |
+| Slash commands | `%USERPROFILE%\.bob\commands\` |
+| Access token files | `%USERPROFILE%\.bob\ibm-bob-bridge\instances\<pid>.json` |
+
+## Use
+
+In a Bob chat, type `/bridge` (or `/ibm-bob-bridge`), and then describe what you want. For example:
+
+```
+/bridge open a terminal and run npm test
+```
+
+Type `/bridge` alone to check the connection. Bob reports the editor name, the workspace folders, and the open terminals.
+
+Bob runs the commands in a terminal you can see in the editor.
 
 ## Commands
 
+Run these from the Command Palette.
+
 | Command | Description |
 | --- | --- |
-| **IBM Bob Bridge: Register with Bob** | Adds or updates the `bob-bridge` entry in `~/.bob/settings/mcp.json`. |
-| **IBM Bob Bridge: Copy MCP Server Config** | Copies the MCP server configuration to the clipboard. |
+| **IBM Bob Bridge: Register with Bob** | Runs setup again. It adds or updates the `ibm-bob-bridge` entry in `~/.bob/settings/mcp.json` and refreshes the slash commands. |
+| **IBM Bob Bridge: Copy MCP Server Config** | Copies the MCP server configuration to the clipboard, for a project-level `.bob/mcp.json`. |
 | **IBM Bob Bridge: Show Connection Info** | Shows the loopback port and the location of the access token. |
 
 ## Settings
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `bobBridge.port` | `0` | Loopback port for the extension server. A value of `0` selects a free port. |
+| `ibmBobBridge.port` | `0` | Loopback port for the extension server. A value of `0` selects a free port. |
 
 ## Tools
 
@@ -82,6 +106,8 @@ The `package` script runs the type check, builds both bundles, and creates `bob-
 | Tasks and debugging | `tasks_list`, `tasks_run`, `tasks_terminate`, `debug_state`, `debug_start`, `debug_stop`, `debug_request`, `debug_breakpoints` |
 | Generic API access | `vscode_api`, `vscode_api_describe`, `events_poll` |
 
+Read-only tools are pre-approved. Bob asks for confirmation before it runs a tool that changes state.
+
 All line and character positions are 0-based, as in the VS Code API.
 
 ## Security
@@ -90,25 +116,39 @@ The extension is designed for local use by a single user. It grants the Bob agen
 
 - The server binds to `127.0.0.1` only. Every request requires a random 256-bit bearer token, which the server compares in constant time.
 - The server rejects requests that have a non-loopback `Host` header, which prevents DNS rebinding. It also rejects any request that has an `Origin` header, which excludes browsers.
-- The token is stored in `~/.bob/bob-bridge/instances/<pid>.json`. The directory has mode `0700` and the file has mode `0600`. The extension removes the file when the window closes.
+- The token is stored in `~/.bob/ibm-bob-bridge/instances/<pid>.json`. The directory has mode `0700` and the file has mode `0600`. The extension removes the file when the window closes.
 - `open_external` opens only `http` and `https` URLs.
 
-> **Important:** Anyone who can read the token file can run commands as you. The tools `vscode_api`, `command_execute`, and `terminal_*` are intentionally unrestricted. Do not add them to `alwaysAllow`.
+> **Important:** Anyone who can read the token file can run commands as you. The tools `vscode_api`, `command_execute`, and `terminal_*` are intentionally unrestricted. Keep them out of `alwaysAllow`.
 
 ## Limitations
 
 - `terminal_run` captures output only when shell integration is active. Shell integration supports bash, zsh, fish, and PowerShell. Without it, the command is sent to the terminal, but its output is not captured.
 - `debug_stop` stops the active session only. The VS Code API cannot stop a session by ID.
-- When several windows are open, the MCP server selects the window whose workspace folder contains its working directory. To select a window explicitly, set the `BOB_BRIDGE_WORKSPACE` environment variable. If no window matches, it uses the most recently started window.
+- When several windows are open, the MCP server selects the window whose workspace folder contains its working directory. To select a window explicitly, set the `IBM_BOB_BRIDGE_WORKSPACE` environment variable. If no window matches, it uses the most recently started window.
+
+  macOS and Linux: `export IBM_BOB_BRIDGE_WORKSPACE=/path/to/project`
+
+  Windows PowerShell: `$env:IBM_BOB_BRIDGE_WORKSPACE = "C:\path\to\project"`. To keep the value for future sessions, run `setx IBM_BOB_BRIDGE_WORKSPACE "C:\path\to\project"`.
 
 ## Troubleshooting
 
 | Symptom | Resolution |
 | --- | --- |
+| `/bridge` is missing from the slash menu. | Run **IBM Bob Bridge: Register with Bob**, and then open a new chat. Confirm that `~/.bob/commands/bridge.md` exists. |
+| The agent does not list the `ibm-bob-bridge` tools. | Run **IBM Bob Bridge: Register with Bob**, and then open a new chat. Confirm that `~/.bob/settings/mcp.json` contains an `ibm-bob-bridge` entry and that the server is enabled in the Bob MCP settings. |
 | The agent reports that no Bob window was found. | Confirm that the extension is installed and enabled, and then reload the window. |
-| The agent does not list the bob-bridge tools. | Run **IBM Bob Bridge: Register with Bob**, and then reload the window. Confirm that `node` is on the `PATH`. |
-| Registration reports that `mcp.json` is not valid JSON. | Correct the file, or add the entry manually by using **IBM Bob Bridge: Copy MCP Server Config**. |
+| Setup reports that `mcp.json` is not valid JSON. | Correct the file, and then run **IBM Bob Bridge: Register with Bob**. Alternatively, run **IBM Bob Bridge: Copy MCP Server Config** and paste the result into the file. |
 | Extension errors are not visible. | Open **View > Output**, and then select **IBM Bob Bridge**. |
+
+## Build from source
+
+```bash
+npm install
+npm run package
+```
+
+The `package` script runs the type check, builds both bundles, and creates `ibm-bob-bridge-<version>.vsix`. The same commands work in PowerShell and Command Prompt.
 
 ## Development
 

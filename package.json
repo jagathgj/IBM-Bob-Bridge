@@ -1,0 +1,77 @@
+{
+  "name": "ibm-bob-bridge",
+  "displayName": "IBM Bob Bridge",
+  "description": "Gives the Bob agent access to the editor, integrated terminals, and the VS Code API through a local, token-authenticated bridge and an MCP server.",
+  "version": "0.1.1",
+  "publisher": "jagath-jayakumar",
+  "author": {
+    "name": "Jagath Jayakumar",
+    "email": "jagath.jayakumar@ibm.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jagathgj/IBM-Bob-Bridge.git"
+  },
+  "private": true,
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "bob",
+    "mcp",
+    "terminal",
+    "automation"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "ibmBobBridge.showConnectionInfo",
+        "title": "IBM Bob Bridge: Show Connection Info"
+      },
+      {
+        "command": "ibmBobBridge.register",
+        "title": "IBM Bob Bridge: Register with Bob"
+      },
+      {
+        "command": "ibmBobBridge.copyMcpConfig",
+        "title": "IBM Bob Bridge: Copy MCP Server Config"
+      }
+    ],
+    "configuration": {
+      "title": "IBM Bob Bridge",
+      "properties": {
+        "ibmBobBridge.port": {
+          "type": "number",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Loopback port for the bridge server. 0 picks a free port automatically."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "package": "npm run typecheck && npm run build && vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/node": "^24.0.0",
+    "@types/vscode": "^1.93.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.0",
+    "zod": "^4.0.0"
+  }
+}

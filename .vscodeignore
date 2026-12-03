@@ -1,0 +1,6 @@
+**
+!dist/extension.js
+!dist/bridge.js
+!package.json
+!README.md
+!LICENSE
